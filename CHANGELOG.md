@@ -1,13 +1,13 @@
 # Changelog
 
-## v1.10-dev（开发中，未发布）
+## v1.10
 
 - 新增 Remote 插件页服务端文案汉化（基于数据模型 Hook，替代全局排版/绘制层拦截）：Hook `PluginItem` (`ldp`) 构造器翻译完整插件描述（`summary`），Hook `PluginShelfItem` (`lel`) 构造器翻译分类标题（`displayName`），插件名保留原文
 - 译文词典拆分为 `ServerTranslations.java`（共 108 条精确匹配：用量页 7 条 + 插件页分类标题 10 条〔含 Business〕+ 实机抓取的 91 条完整未截断插件描述），不使用前缀/反向前缀匹配，零误译与渲染热路径开销
 - 精确修复品牌占位符 `%1$s` 资源（`plugins_branded_title`、`settings_permissions_footer_branded`、`settings_permissions_ceiling_footer_branded`、`composer_permission_sheet_subtitle_branded_default`）：仅在这些资源下将 `"Remote"` 译为 `"远程"` 并去除中文多余空格（如「远程插件」「新的远程对话将以此预设开始。」），不污染首页切换器或对话正文
 - `translateServerText` 增加 CJK 检测，避免模型 `copy()` 再次经过构造器时重复翻译或误记 `untranslated server text` 日志；保留原有漏译诊断日志
 - 致谢：感谢 @3131961366 在 PR #1 中指出 Remote 插件页与权限页 `Remote` 占位符的漏译问题，以及在日志隐私与版本规范上的细致处理
-- 版本号 1.10-dev (24)（开发版，暂不发布）
+- 版本号 1.10 (25)
 
 ## v1.9
 

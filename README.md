@@ -2,10 +2,10 @@
 
 > Antigravity 简体中文 Xposed 模块（LSPosed）
 >
-> English summary: An LSPosed/Xposed module that localizes the Google Antigravity Android app (`com.google.android.apps.antigravity`) into Simplified Chinese by hooking local string resources and, for the usage page, the app's data models that carry server-delivered English text. It does not modify the Antigravity APK, does not bypass signature checks, and does not collect or upload user data.
+> English summary: An LSPosed/Xposed module that localizes the Google Antigravity Android app (`com.google.android.apps.antigravity`) into Simplified Chinese by hooking local string resources and, for the usage and Remote plugins pages, the app's data models that carry server-delivered English text. It does not modify the Antigravity APK, does not bypass signature checks, and does not collect or upload user data.
 
 - 模块包名：`com.antigravity.zh`
-- 当前版本：1.9（versionCode 23）
+- 当前版本：1.10（versionCode 25）
 - minSdk 26 / targetSdk 34
 - 作用域：`com.google.android.apps.antigravity`
 - 译文条目：1969 条（1949 条 string + 20 条 plurals）
@@ -15,7 +15,7 @@
 
 - 拦截目标应用本地 `Resources` 字符串读取，按资源 ID / 资源名返回内置简体中文译文
 - 处理带占位符的字符串与 plurals（`String.format`）
-- 服务端文案汉化：用量页面由服务端下发的英文文案（额度标题与说明、模型分组名与说明、方案升级说明、升级按钮文案等）在数据模型构造时翻译为中文，并自动把时长中的天/小时/分钟转为中文（当前适配版本）
+- 服务端文案汉化：用量页面（额度标题与说明、模型分组名与说明、方案升级说明、升级按钮文案等，时长自动转中文）与 Remote 插件页（分类标题 10 条、完整未截断插件描述 91 条，插件名保留原文）均在数据模型构造时按精确词典与模板翻译；指定品牌占位符资源中的 `Remote` 精准译为「远程」（当前适配版本）
 - 译文匹配支持「资源名优先 + 资源 ID 校验」：Antigravity 更新导致资源 ID 变化时仍可按资源名命中，同时校验 ID 对应名称避免错译（译文资产 v2 含资源名）
 - 版本兼容性检测：比对当前安装的 Antigravity 版本与模块适配版本；首页状态卡与设置页显示检测结果（已适配 / 未适配 / 未安装），未适配时给出提示，Hook 日志同时记录版本检查结果
 - 模块首页：状态卡、条目数、版本、兼容性检测、打开 Antigravity、模块设置、使用提示、更新提示条
@@ -50,7 +50,7 @@
 验证日志标记（LSPosed 日志中搜索 `AntigravityZh`）：
 
 - `AntigravityZh: hooks installed, entries=1969, named=1969`
-- `AntigravityZh: server text hooks installed=3`
+- `AntigravityZh: server text hooks installed=5`
 - `AntigravityZh: target version supported: 2026.12.18.1048586977 (1000000144)`
 
 出现未识别的服务端英文文案时会记录 `AntigravityZh: untranslated server text: …`，可用于补充翻译。
@@ -73,7 +73,7 @@
 
 ### 服务端下发文案
 
-用量页面的额度、方案与模型分组文字由服务端下发，不经过 APK 资源表，因此 `MainHook` 额外 hook 目标应用当前适配版本的数据模型构造函数（额度桶、额度分组、用户方案），在构造时按内置词典与正则模板翻译 `displayName`、`description`、`upgradeText`、`upgradeButtonText` 等字段，并自动把时长中的天/小时/分钟转为中文。这些类名为当前适配版本的混淆名，目标应用升级后需重新适配。
+用量页面的额度、方案与模型分组文字，以及 Remote 插件页的分类标题与插件描述均由服务端下发，不经过 APK 资源表，因此 `MainHook` 额外 hook 目标应用当前适配版本的 5 个数据模型构造函数（额度桶、额度分组、用户方案、插件条目 `PluginItem`、插件分类 `PluginShelfItem`），在构造时按内置精确词典（`ServerTranslations.java`）与正则模板翻译对应字段，并自动把时长中的天/小时/分钟转为中文；不使用全局排版层拦截或前缀匹配，避免误译与样式副作用。这些类名为当前适配版本的混淆名，目标应用升级后需重新适配。
 
 ### 模块设置通信
 
@@ -83,7 +83,7 @@
 
 环境要求：JDK 17、Android SDK（platform android-34、build-tools 35.0.0）、python3、zip/unzip。
 
-一条命令构建（产物 `dist/Antigravity中文化-v1.9.apk`，含自检与签名校验）：
+一条命令构建（产物 `dist/Antigravity中文化-v1.10.apk`，含自检与签名校验）：
 
 ```bash
 export ANDROID_SDK_ROOT="$HOME/Android/Sdk"   # 按本机 SDK 位置调整
@@ -107,15 +107,16 @@ export KEYSTORE_PASSWORD=... KEY_ALIAS=... KEY_PASSWORD=...
 ```
 app/src/main/
   java/com/antigravity/zh/
-    MainHook.java          资源 Hook + 服务端文案 Hook + 设置/未翻译词条通信
-    MainActivity.java      首页
-    SettingsActivity.java  设置页
-    AboutActivity.java     关于页
-    Ui.java                主题与动态取色
-    TargetCompat.java      目标应用版本兼容性检测
-    UpdateChecker.java     检查更新（GitHub Release）
-    MissedStore.java       未翻译词条本地存储
-    ConfigReceiver.java    响应 Hook 的翻译设置查询
+    MainHook.java            资源 Hook + 服务端文案 Hook + 设置/未翻译词条通信
+    ServerTranslations.java  服务端文案精确译文词典（108 条）
+    MainActivity.java        首页
+    SettingsActivity.java    设置页
+    AboutActivity.java       关于页
+    Ui.java                  主题与动态取色
+    TargetCompat.java        目标应用版本兼容性检测
+    UpdateChecker.java       检查更新（GitHub Release）
+    MissedStore.java         未翻译词条本地存储
+    ConfigReceiver.java      响应 Hook 的翻译设置查询
   res/                     layout / values（strings、styles、colors、arrays）/ drawable
   assets/                  xposed_init（translations.bin.gz 构建时由 tools/ 生成，不入库）
 xposed_stub/               编译期 Xposed API 桩类（不打进 dex）
@@ -141,7 +142,7 @@ python3 tools/build_translations.py --check  # 校验源文件与资产一致（
 
 ## 已知限制
 
-- 本地 `Resources` 字符串已全量覆盖；服务端动态下发的文案仅覆盖用量页面（额度、模型分组、方案升级等）的常见模板，AI 回复、网页内容及其他服务端文案不翻译
+- 本地 `Resources` 字符串已全量覆盖；服务端动态下发的文案仅覆盖用量页面（额度、模型分组、方案升级等）与 Remote 插件页（分类标题与插件描述），AI 回复、网页内容及其他服务端文案不翻译
 - 服务端文案 Hook 依赖当前目标版本的混淆类名，Antigravity 升级后可能需要重新适配；未识别的英文文案会记录到 LSPosed 日志
 - 仅提供简体中文；不含繁体中文、英文切换或模块内语言选项
 - 目标 App 大版本更新后资源 ID 可能变化或新增条目，需要重新抓取原版资源核对并补充译文
