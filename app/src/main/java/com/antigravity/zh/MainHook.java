@@ -78,6 +78,8 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
        在数据模型构造时按词典与模板翻译。类名对应当前适配版本（1000000144）。 */
     private static final Map<String, String> SERVER_TEXT = new HashMap<>();
     private static final Set<String> SERVER_TEXT_LOGGED = new HashSet<>();
+    /* 使用品牌占位符 %1$s（如 "Remote"）且需要译作「远程」的资源名 */
+    private static final Set<String> BRANDED_REMOTE_RESOURCES = new HashSet<>();
     private static final Pattern P_LIMIT_REFRESH = Pattern.compile(
             "^You have used (some|all) of your (.+?) limit,? it will fully refresh in (.+?)\\.?$",
             Pattern.CASE_INSENSITIVE);
@@ -98,13 +100,12 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
     private static final Pattern P_SECONDS = Pattern.compile("(?i)\\b(\\d+)\\s+seconds?\\b");
 
     static {
-        SERVER_TEXT.put("weekly limit remaining", "每周额度剩余");
-        SERVER_TEXT.put("five hour limit remaining", "5 小时额度剩余");
-        SERVER_TEXT.put("daily limit remaining", "每日额度剩余");
-        SERVER_TEXT.put("monthly limit remaining", "每月额度剩余");
-        SERVER_TEXT.put("hourly limit remaining", "每小时额度剩余");
-        SERVER_TEXT.put("gemini models", "Gemini 模型");
-        SERVER_TEXT.put("claude and gpt models", "Claude 和 GPT 模型");
+        ServerTranslations.fill(SERVER_TEXT);
+        /* 品牌占位符 %1$s 需要译作「远程」的特定资源（不污染首页品牌名或对话内容） */
+        BRANDED_REMOTE_RESOURCES.add("plugins_branded_title");
+        BRANDED_REMOTE_RESOURCES.add("settings_permissions_footer_branded");
+        BRANDED_REMOTE_RESOURCES.add("settings_permissions_ceiling_footer_branded");
+        BRANDED_REMOTE_RESOURCES.add("composer_permission_sheet_subtitle_branded_default");
     }
 
     private static final class Entry {
@@ -412,9 +413,12 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
         boolean hasAscii = false;
         for (int i = 0; i < t.length(); i++) {
             char c = t.charAt(i);
+            if (c >= '\u4e00' && c <= '\u9fff') {
+                // 已经包含中文（例如模型 copy() 再次走构造器），避免重复翻译或误记日志
+                return s;
+            }
             if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
                 hasAscii = true;
-                break;
             }
         }
         if (!hasAscii) return s;
@@ -561,7 +565,70 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": user plan hook skipped: " + t);
         }
+        // PluginItem(id, displayName, summary, version, catalogId, connectUri, logoUri, status, isSkill, isRemovable, connections, authSlots)
+        try {
+            Class<?> c = Class.forName("ldp", false, cl);
+            for (Constructor<?> ctor : c.getDeclaredConstructors()) {
+                Class<?>[] p = ctor.getParameterTypes();
+                if (p.length == 12 && p[0] == String.class && p[1] == String.class
+                        && p[2] == String.class && p[3] == String.class && p[4] == String.class
+                        && p[5] == String.class && p[6] == String.class
+                        && p[8] == boolean.class && p[9] == boolean.class
+                        && java.util.List.class.isAssignableFrom(p[10])
+                        && java.util.List.class.isAssignableFrom(p[11])) {
+                    XposedBridge.hookMethod(ctor, new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            translateArg(param, 2);
+                        }
+                    });
+                    hooked++;
+                    break;
+                }
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": plugin item hook skipped: " + t);
+        }
+        // PluginShelfItem(id, displayName, pluginIds)
+        try {
+            Class<?> c = Class.forName("lel", false, cl);
+            for (Constructor<?> ctor : c.getDeclaredConstructors()) {
+                Class<?>[] p = ctor.getParameterTypes();
+                if (p.length == 3 && p[0] == String.class && p[1] == String.class
+                        && java.util.List.class.isAssignableFrom(p[2])) {
+                    XposedBridge.hookMethod(ctor, new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            translateArg(param, 1);
+                        }
+                    });
+                    hooked++;
+                    break;
+                }
+            }
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": plugin shelf hook skipped: " + t);
+        }
         XposedBridge.log(TAG + ": server text hooks installed=" + hooked);
+    }
+
+    private static Object[] mapBrandedArgs(Resources res, int id, Object[] args) {
+        if (args == null || args.length == 0 || !(args[0] instanceof String)) return args;
+        if (!"Remote".equals(args[0])) return args;
+        String name = shortOf(fullName(res, id));
+        if (name == null || !BRANDED_REMOTE_RESOURCES.contains(name)) return args;
+        Object[] copy = args.clone();
+        copy[0] = "远程";
+        return copy;
+    }
+
+    private static String tidyBrandedResult(Resources res, int id, Object[] origArgs, String out) {
+        if (out == null || origArgs == null || origArgs.length == 0 || !"Remote".equals(origArgs[0])) {
+            return out;
+        }
+        String name = shortOf(fullName(res, id));
+        if (name == null || !BRANDED_REMOTE_RESOURCES.contains(name)) return out;
+        return out.replace(" 远程 ", "远程").replace("远程 ", "远程").replace(" 远程", "远程");
     }
 
     private static void hook(ClassLoader classLoader) {
@@ -577,10 +644,18 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
                 Resources res = (Resources) param.thisObject;
-                String pat = lookup(res, (Integer) param.args[0]);
+                int id = (Integer) param.args[0];
+                String pat = lookup(res, id);
                 if (pat != null) {
-                    String out = formatSafely(res, pat, (Object[]) param.args[1]);
-                    if (out != null) param.setResult(out);
+                    Object[] origArgs = (Object[]) param.args[1];
+                    Object[] useArgs = mapBrandedArgs(res, id, origArgs);
+                    String out = formatSafely(res, pat, useArgs);
+                    if (out != null) {
+                        if (useArgs != origArgs) {
+                            out = tidyBrandedResult(res, id, origArgs, out);
+                        }
+                        param.setResult(out);
+                    }
                 }
             }
         });
