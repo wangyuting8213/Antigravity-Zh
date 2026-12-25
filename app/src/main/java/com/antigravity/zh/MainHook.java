@@ -3,12 +3,15 @@ package com.antigravity.zh;
 import android.app.Application;
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.os.Bundle;
 import android.content.IntentFilter;
 import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.LocaleList;
 
 import java.io.ByteArrayInputStream;
@@ -25,6 +28,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
@@ -66,7 +71,14 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
     private static volatile Map<String, String> BY_NAME;
     private static final HashMap<Integer, String> RESOLVED = new HashMap<>();
     private static final Object LOCK = new Object();
-    private static boolean versionChecked = false;
+    private static final long PREFS_WAIT_TIMEOUT_MS = 500L;
+    private static final Object PREFS_LOCK = new Object();
+    private static final CountDownLatch PREFS_LATCH = new CountDownLatch(1);
+    private static volatile boolean prefsQueryStarted = false;
+    private static volatile boolean prefsResolved = false;
+    private static volatile long prefsDeadlineNs = 0L;
+    private static volatile Thread prefsThread = null;
+    private static boolean onCreateHandled = false;
     /** false 表示按设置跳过翻译（如仅已适配版本生效且当前版本未适配）。 */
     private static volatile boolean GATE_OPEN = true;
     /** 未命中的资源名（用于未翻译词条检测），由模块界面主动查询拉取。 */
@@ -142,35 +154,37 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
 
     private static void hookAppStart(ClassLoader classLoader) {
         try {
+            // 在 attachBaseContext 阶段尽早异步发出设置查询广播，与 ContentProvider 初始化并行。
+            XposedHelpers.findAndHookMethod(ContextWrapper.class, "attachBaseContext", Context.class,
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            if (!(param.thisObject instanceof Application) || prefsQueryStarted) {
+                                return;
+                            }
+                            Context base = (param.args != null && param.args.length > 0
+                                    && param.args[0] instanceof Context)
+                                    ? (Context) param.args[0] : (Context) param.thisObject;
+                            startPrefsQuery(base);
+                        }
+                    });
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": attachBaseContext hook failed: " + t);
+        }
+        try {
             XposedHelpers.findAndHookMethod(Application.class, "onCreate", new XC_MethodHook() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    if (versionChecked) return;
-                    versionChecked = true;
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (onCreateHandled) return;
+                    onCreateHandled = true;
                     try {
                         if (!(param.thisObject instanceof Context)) return;
-                        final Context ctx = (Context) param.thisObject;
-                        // 通过有序广播向模块查询设置（跨进程、不受包可见性限制）
-                        Intent q = new Intent(ACTION_QUERY_PREFS);
-                        q.setPackage(MODULE_PACKAGE);
-                        q.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
-                        ctx.sendOrderedBroadcast(q, null, new BroadcastReceiver() {
-                            @Override
-                            public void onReceive(Context c, Intent intent) {
-                                try {
-                                    Bundle b = getResultExtras(false);
-                                    boolean enabled = b == null || b.getBoolean(EXTRA_ENABLED, true);
-                                    boolean onlySupported = b != null
-                                            && b.getBoolean(EXTRA_ONLY_SUPPORTED, false);
-                                    XposedBridge.log(TAG + ": prefs enabled=" + enabled
-                                            + ", onlySupported=" + onlySupported
-                                            + (b == null ? " (no result, defaults)" : ""));
-                                    applySettings(ctx, enabled, onlySupported);
-                                } catch (Throwable t) {
-                                    XposedBridge.log(TAG + ": prefs result error: " + t);
-                                }
-                            }
-                        }, null, 0, null, null);
+                        Context ctx = (Context) param.thisObject;
+                        appContext = ctx.getApplicationContext() != null
+                                ? ctx.getApplicationContext() : ctx;
+                        registerMissedResponder(appContext);
+                        if (!prefsQueryStarted) startPrefsQuery(ctx);
+                        awaitPrefsIfNeeded();
                     } catch (Throwable t) {
                         XposedBridge.log(TAG + ": app start hook error: " + t);
                     }
@@ -181,16 +195,102 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
         }
     }
 
+    private static void startPrefsQuery(final Context ctx) {
+        synchronized (PREFS_LOCK) {
+            if (prefsQueryStarted) return;
+            HandlerThread ht = null;
+            try {
+                // 使用独立 HandlerThread 接收有序广播结果，避免主线程等待时死锁。
+                ht = new HandlerThread("AntigravityZh-Prefs");
+                ht.start();
+                final HandlerThread threadRef = ht;
+                prefsThread = threadRef;
+                Handler bgHandler = new Handler(threadRef.getLooper());
+                prefsDeadlineNs = System.nanoTime() + PREFS_WAIT_TIMEOUT_MS * 1_000_000L;
+                // 通过有序广播向模块查询设置（跨进程、不受包可见性限制）
+                Intent q = new Intent(ACTION_QUERY_PREFS);
+                q.setPackage(MODULE_PACKAGE);
+                q.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
+                ctx.sendOrderedBroadcast(q, null, new BroadcastReceiver() {
+                    @Override
+                    public void onReceive(Context c, Intent intent) {
+                        try {
+                            Bundle b = getResultExtras(false);
+                            boolean enabled = b == null || b.getBoolean(EXTRA_ENABLED, true);
+                            boolean onlySupported = b != null
+                                    && b.getBoolean(EXTRA_ONLY_SUPPORTED, false);
+                            XposedBridge.log(TAG + ": prefs enabled=" + enabled
+                                    + ", onlySupported=" + onlySupported
+                                    + (b == null ? " (no result, defaults)" : ""));
+                            applySettings(c != null ? c : ctx, enabled, onlySupported);
+                        } catch (Throwable t) {
+                            XposedBridge.log(TAG + ": prefs result error: " + t);
+                        } finally {
+                            synchronized (PREFS_LOCK) {
+                                prefsResolved = true;
+                            }
+                            PREFS_LATCH.countDown();
+                            threadRef.quitSafely();
+                        }
+                    }
+                }, bgHandler, 0, null, null);
+                prefsQueryStarted = true;
+            } catch (Throwable t) {
+                prefsThread = null;
+                if (ht != null) {
+                    try {
+                        ht.quitSafely();
+                    } catch (Throwable ignored) {
+                    }
+                }
+                XposedBridge.log(TAG + ": prefs query start failed: " + t);
+            }
+        }
+    }
+
+    private static void awaitPrefsIfNeeded() {
+        if (prefsResolved || !prefsQueryStarted) return;
+        if (Thread.currentThread() == prefsThread) return;
+        long remainNs = prefsDeadlineNs - System.nanoTime();
+        if (remainNs <= 0L) {
+            markPrefsTimedOut();
+            return;
+        }
+        try {
+            if (!PREFS_LATCH.await(remainNs, TimeUnit.NANOSECONDS)) {
+                markPrefsTimedOut();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void markPrefsTimedOut() {
+        boolean logTimeout = false;
+        synchronized (PREFS_LOCK) {
+            if (!prefsResolved) {
+                prefsResolved = true;
+                logTimeout = true;
+            }
+        }
+        if (logTimeout) {
+            XposedBridge.log(TAG + ": prefs query timed out after "
+                    + PREFS_WAIT_TIMEOUT_MS + "ms, using defaults");
+        }
+    }
+
     private static void applySettings(Context ctx, boolean enabled, boolean onlySupported) {
-        appContext = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
-        registerMissedResponder(appContext);
         if (!enabled) {
             GATE_OPEN = false;
+            synchronized (MISSED) {
+                MISSED.clear();
+            }
             XposedBridge.log(TAG + ": translation disabled by settings");
             return;
         }
         TargetCompat.Info info = TargetCompat.check(ctx);
         if (info.state == TargetCompat.STATE_SUPPORTED) {
+            GATE_OPEN = true;
             XposedBridge.log(TAG + ": target version supported: "
                     + info.installedVersionName + " (" + info.installedVersionCode + ")");
         } else if (info.state == TargetCompat.STATE_UNSUPPORTED) {
@@ -200,8 +300,15 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
                     + " (" + info.supportedVersionCode + ")");
             if (onlySupported) {
                 GATE_OPEN = false;
+                synchronized (MISSED) {
+                    MISSED.clear();
+                }
                 XposedBridge.log(TAG + ": translation skipped (only-supported mode)");
+            } else {
+                GATE_OPEN = true;
             }
+        } else {
+            GATE_OPEN = true;
         }
     }
 
@@ -287,6 +394,7 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
     }
 
     private static String lookup(Resources res, int id) {
+        if (!prefsResolved) awaitPrefsIfNeeded();
         if (!GATE_OPEN) return null;
         Map<Integer, Entry> byId = BY_ID;
         Map<String, String> byName = BY_NAME;
@@ -407,7 +515,9 @@ public class MainHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
 
     /** 翻译服务端下发的英文文案（额度标题/说明、模型分组名、方案升级说明）。 */
     private static String translateServerText(String s) {
-        if (s == null || !GATE_OPEN) return s;
+        if (s == null) return null;
+        if (!prefsResolved) awaitPrefsIfNeeded();
+        if (!GATE_OPEN) return s;
         String t = s.trim();
         if (t.isEmpty()) return s;
         boolean hasAscii = false;

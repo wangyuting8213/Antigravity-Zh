@@ -17,7 +17,7 @@
   python3 tools/build_translations.py --from-payload tools/translations_payload.json
       # 从旧版 base64 载荷 JSON 重建 translations.tsv（迁移用）
 """
-import argparse, base64, gzip, json, struct, sys
+import argparse, base64, gzip, json, re, struct, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,8 +25,11 @@ TSV = ROOT / "tools" / "translations.tsv"
 ASSET = ROOT / "app" / "src" / "main" / "assets" / "translations.bin.gz"
 MAGIC = 0x415A3201
 
+_UNESCAPE_MAP = {"t": "\t", "n": "\n", "\\": "\\"}
+_UNESCAPE_RE = re.compile(r"\\([tn\\])")
+
 def unescape(s):
-    return s.replace("\\t", "\t").replace("\\n", "\n").replace("\\\\", "\\")
+    return _UNESCAPE_RE.sub(lambda m: _UNESCAPE_MAP[m.group(1)], s)
 
 def escape(s):
     return s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
