@@ -120,7 +120,7 @@
 2131886208	artifacts_turn_diff_kind_modified	MODIFIED	已修改
 2131886209	artifacts_turn_diff_loading	Loading changes	正在加载更改
 2131886210	artifacts_turn_diff_no_text_changes	No textual line changes in this file.	此文件中没有文本行更改。
-2131886211	artifacts_turn_diff_omitted_for_size	Diff omitted for size. Open the file to read its current contents.	尺寸差异省略。打开文件以读取其当前内容。
+2131886211	artifacts_turn_diff_omitted_for_size	Diff omitted for size. Open the file to read its current contents.	差异内容过大，已省略。打开文件即可查看当前内容。
 2131886212	artifacts_turn_diff_title	Review Changes	审阅更改
 2131886213	artifacts_turn_diff_truncated	{total, plural, =1 {Showing the first {shown} of 1 diff line. Open the file to view its full contents.} other {Showing the first {shown} of # diff lines. Open the file to view its full contents.}}	{total, plural, =1 {显示前 {shown} 条差异行（共 1 条）。打开文件以查看完整内容。} other {显示前 {shown} 条差异行（共 # 条）。打开文件以查看完整内容。}}
 2131886214	artifacts_turn_diff_truncated_deleted	{total, plural, =1 {Showing the first {shown} of 1 diff line.} other {Showing the first {shown} of # diff lines.}}	{total, plural, =1 {显示前 {shown} 条差异行（共 1 条）。} other {显示前 {shown} 条差异行（共 # 条）。}}
@@ -565,8 +565,8 @@
 2131886674	credentials_field_header_prefix	Header prefix (optional)	请求头前缀（可选）
 2131886675	credentials_field_header_prefix_placeholder	e.g. Api-Token 	例如：Api-Token 
 2131886676	credentials_field_hosts	Allowed hosts	允许的主机
-2131886677	credentials_field_hosts_hint	At least one host is required (comma-separated). Leaving this empty does not allow all hosts.	至少需要填写一台主机（以逗号分隔）。留空不会允许所有主机。
-2131886678	credentials_field_hosts_placeholder	api.example.com, *.example.com	api.example.com、*.example.com
+2131886677	credentials_field_hosts_hint	At least one host is required (comma-separated). Leaving this empty does not allow all hosts.	请至少填写一个主机，多个主机用英文逗号分隔。留空并不表示允许所有主机。
+2131886678	credentials_field_hosts_placeholder	api.example.com, *.example.com	api.example.com, *.example.com
 2131886679	credentials_field_name	Name	名称
 2131886680	credentials_field_name_secret_placeholder	e.g. Service API Key	例如：服务 API 密钥
 2131886681	credentials_field_name_var_placeholder	e.g. App Environment	例如应用程序环境
@@ -893,11 +893,11 @@
 2131887141	markdown_agent_embed_subtitle	Interactive HTML widget	交互式 HTML 小部件
 2131887142	markdown_alert_caution	CAUTION	注意
 2131887143	markdown_alert_important	IMPORTANT	重要
-2131887144	markdown_alert_note	NOTE	注意
+2131887144	markdown_alert_note	NOTE	说明
 2131887145	markdown_alert_tip	TIP	提示
 2131887146	markdown_alert_warning	WARNING	警告
 2131887147	markdown_carousel_next	Next slide	下一张幻灯片
-2131887148	markdown_carousel_position	%1$d of %2$d	%1$d 或 %2$d
+2131887148	markdown_carousel_position	%1$d of %2$d	第 %1$d 张，共 %2$d 张
 2131887149	markdown_carousel_previous	Previous slide	上一张幻灯片
 2131887150	markdown_carousel_slide	Slide	幻灯片
 2131887151	markdown_code_copied	Copied	已复制
@@ -1331,7 +1331,7 @@
 2131887659	pending_ask_type_file_access	File access	文件访问
 2131887660	pending_ask_type_folder_access	Folder access	文件夹访问
 2131887661	pending_ask_type_grant_access	Grant access	授予访问权限
-2131887662	pending_ask_type_question_progress	Question %1$d of %2$d	%2$d 的问题 %1$d
+2131887662	pending_ask_type_question_progress	Question %1$d of %2$d	第 %1$d 个问题，共 %2$d 个
 2131887663	pending_ask_type_review_plan	Review plan	审核计划
 2131887664	pending_ask_type_run_command	Run command	运行命令
 2131887665	pending_ask_type_use_mcp_tool	Use MCP tool	使用 MCP 工具
@@ -1489,13 +1489,13 @@
 2131887820	process_text_label	Ask Antigravity	询问 Antigravity
 2131887821	projects_branches_back	Back to repositories	返回仓库
 2131887822	projects_branches_checked_out_in	Checked out in %1$s	已在 %1$s 中检出
-2131887823	projects_branches_checkout_failed	Couldn't switch branches. Commit or stash any uncommitted changes on this computer, then try again.	无法切换分支。请在此电脑上提交或暂存所有未提交的更改，然后重试。
+2131887823	projects_branches_checkout_failed	Couldn't switch branches. Commit or stash any uncommitted changes on this computer, then try again.	无法切换分支。请先提交或贮藏这台电脑上尚未提交的更改，然后重试。
 2131887824	projects_branches_close	Close	关闭
 2131887825	projects_branches_computer_unreachable	Couldn't reach the computer.	无法连接到电脑。
 2131887826	projects_branches_configure_title	Configure branches	配置分支
 2131887827	projects_branches_current_local	Current local branch	当前本地分支
 2131887828	projects_branches_detached	HEAD (%1$s)	HEAD (%1$s)
-2131887829	projects_branches_detached_head	Detached HEAD	分离 HEAD
+2131887829	projects_branches_detached_head	Detached HEAD	HEAD 已分离
 2131887830	projects_branches_empty	No branches found	未找到分支
 2131887831	projects_branches_load_failed_message	Couldn't load the branches of this repository. Try again.	无法加载此仓库的分支。请重试。
 2131887832	projects_branches_load_failed_title	Couldn't load branches	无法加载分支
@@ -1643,7 +1643,7 @@
 2131887974	projects_setup_script_error_generic	Couldn't save setup script. Try again.	无法保存设置脚本。请重试。
 2131887975	projects_setup_script_error_not_found	That project couldn't be found.	找不到该项目。
 2131887976	projects_setup_script_error_unsupported	Setup scripts aren't available for this account yet.	此账号尚无法使用设置脚本。
-2131887977	projects_setup_script_placeholder		示例：\nnpm ci && npm run 构建
+2131887977	projects_setup_script_placeholder	example:\nnpm ci && npm run build	示例：\nnpm ci && npm run build
 2131887978	projects_setup_script_save	Save	保存
 2131887979	projects_setup_script_saved	Saved	已保存
 2131887980	projects_setup_script_saving	Saving…	保存…
@@ -1655,7 +1655,7 @@
 2131887988	remote_control_qr_close	Close	关闭
 2131887989	remote_control_qr_desktop_path_hint	Settings > Application > Remote Control	设置 > 应用程序 > 远程控制
 2131887990	remote_control_qr_hint	Point your camera at the QR code shown on your computer	将相机对准电脑上显示的二维码
-2131887991	remote_control_qr_invalid_code	Not a Remote Control code	不是远程控制代码
+2131887991	remote_control_qr_invalid_code	Not a Remote Control code	这不是远程控制二维码
 2131887992	remote_control_qr_no_camera_body	This device has no camera that can scan the code. Open the Remote Control link on this device instead.	此设备没有可扫描二维码的相机。请改为在此设备上打开远程控制链接。
 2131887993	remote_control_qr_no_camera_title	No camera available	没有可用的相机
 2131887994	remote_control_qr_open_settings	Open Settings	打开设置
@@ -1857,7 +1857,7 @@
 2131888205	signin_feature_cloud_title	Cloud agents and remote control	云端智能体与远程控制
 2131888206	signin_feature_watch_detail	Steps, diffs and tests, live.	实时查看步骤、差异和测试。
 2131888207	signin_feature_watch_title	Watch it work	观看它工作
-2131888208	signin_headline		告诉%1$s\n建造什么。
+2131888208	signin_headline	Tell %1$s\nwhat to build.	告诉 %1$s\n你想构建什么
 2131888209	signin_hpa_device_required_message	@google.com accounts require a Highly Privileged Access (HPA) device. Check your device status in Corp Helper.	@google.com 账号需要高特权访问 (HPA) 设备。在 Corp Helper 中检查您的设备状态。
 2131888210	signin_hpa_device_required_title	Highly Privileged Access device required	需要高特权访问设备
 2131888211	signin_load_failed	Couldn't load Google Accounts	无法加载 Google 账号
