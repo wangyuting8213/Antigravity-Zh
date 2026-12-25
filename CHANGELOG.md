@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.10.1
+
+- 修复冷启动设置查询竞态：在 `attachBaseContext` 阶段通过独立 HandlerThread 提前异步查询模块设置，并在 `Application.onCreate` 及首次查表 / 翻译前做有界等待（500ms 超时兜底），避免翻译关闭或「仅适配版本生效」模式下冷启动早期闪现中文
+- 修复译文工具 `tools/build_translations.py` 的反转义顺序问题：`unescape` 改为单遍正则查表替换，避免字面量 `\n` / `\t` 被二次反转义
+- 版本号 1.10.1 (26)
+
 ## v1.10
 
 - 新增 Remote 插件页服务端文案汉化（基于数据模型 Hook，替代全局排版/绘制层拦截）：Hook `PluginItem` (`ldp`) 构造器翻译完整插件描述（`summary`），Hook `PluginShelfItem` (`lel`) 构造器翻译分类标题（`displayName`），插件名保留原文
